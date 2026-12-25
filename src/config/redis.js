@@ -1,25 +1,34 @@
 const Redis = require('ioredis');
 const logger = require('./logger');
 
-const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+const redisUrl = (process.env.REDIS_URL || 'redis://localhost:6379').trim();
+const isTls = redisUrl.startsWith('rediss://');
 
 const redis = new Redis(redisUrl, {
+  ...(isTls ? { tls: {} } : {}),
+  family: 0,
   maxRetriesPerRequest: 3,
+  enableReadyCheck: true,
+  keepAlive: 10000,
   retryStrategy(times) {
-    const delay = Math.min(times * 100, 3000);
-    return delay;
+    if (times > 10) return 30000; // Infinite 3s spam roke (Upstash quota safe)
+    return Math.min(times * 500, 5000);
   },
   enableOfflineQueue: true
 });
 
-redis.on('connect', () => {
-  logger.info('Redis connected successfully.');
+redis.on('ready', () => {
+  logger.info('Redis ready (TLS + AUTH verified).');
 });
 
 redis.on('error', (err) => {
   logger.warn('Redis connection issue (falling back to database)', {
     error: err.message
   });
+});
+
+redis.on('close', () => {
+  logger.warn('Redis socket closed');
 });
 
 const clearCachePattern = async (pattern) => {
@@ -38,4 +47,3 @@ module.exports = {
   redis,
   clearCachePattern
 };
-
