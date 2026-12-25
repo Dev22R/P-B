@@ -29,7 +29,7 @@ app.use(helmet());
 app.get('/', (req, res) => {
   res.status(200).json({
     success: true,
-    message: 'Backend API is running successfully with Prisma & PostgreSQL.',
+    message: 'Backend API is running successfuly with Prisma & PostgreSQL.',
     endpoints: {
       version: 'v1',
       baseUrl: '/api/v1',
