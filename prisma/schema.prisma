@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique    
+  password      String?
+  role          String         @default("user")
+  firebaseUid   String?        @unique
+  avatar        String?
+  authProvider  String         @default("local")
+  fcmToken      String?
+  refreshToken  String?
+  books         Book[]
+  purchases     Purchase[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@map("users")
+}
+
+model Book {
+  id        String     @id @default(uuid())
+  name      String
+  price     Float
+  posterUrl String?
+  pdfUrl    String?
+  userId    String?
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  purchases Purchase[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@map("books")
+}
+
+model Purchase {
+  id          String   @id @default(uuid())
+  userId      String
+  bookId      String
+  days        Int      @default(1)
+  pricePerDay Float    @default(0)
+  totalAmount Float    @default(0)
+  startsAt    DateTime @default(now())
+  
+  expiresAt   DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@map("purchases")
+}
+
+model Notification {
+  id          String   @id @default(uuid())
+  userId      String
+  title       String
+  message     String
+  type        String   // PURCHASE_SUCCESS | RENTAL_24H | RENTAL_6H | RENTAL_2H | RENTAL_EXPIRED
+  referenceId String?  // purchaseId
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([referenceId, type])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String   // e.g. CREATE_BOOK, UPDATE_BOOK, DELETE_BOOK, RENT_BOOK
+  entity    String   // e.g. Book, Purchase, User
+  entityId  String?
+  metadata  Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+
