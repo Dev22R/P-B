@@ -2,17 +2,26 @@ const Redis = require('ioredis');
 const logger = require('./logger');
 
 const redisUrl = (process.env.REDIS_URL || 'redis://localhost:6379').trim();
-const isTls = redisUrl.startsWith('rediss://');
+const parsed = new URL(redisUrl);
+const isTls = parsed.protocol === 'rediss:';
+
+// Safe log (password print nahi karega)
+logger.info('Redis target', {
+  protocol: parsed.protocol,
+  host: parsed.hostname,
+  port: parsed.port || '6379',
+  hasPassword: Boolean(parsed.password)
+});
 
 const redis = new Redis(redisUrl, {
-  ...(isTls ? { tls: {} } : {}),
-  family: 0,
-  maxRetriesPerRequest: 3,
-  enableReadyCheck: true,
+  ...(isTls ? { tls: { servername: parsed.hostname } } : {}),
+  family: 4,
+  enableReadyCheck: false,
   keepAlive: 10000,
+  maxRetriesPerRequest: 3,
   retryStrategy(times) {
-    if (times > 10) return 30000; // Infinite 3s spam roke (Upstash quota safe)
-    return Math.min(times * 500, 5000);
+    if (times > 5) return 30000;
+    return Math.min(times * 1000, 5000);
   },
   enableOfflineQueue: true
 });
@@ -22,9 +31,7 @@ redis.on('ready', () => {
 });
 
 redis.on('error', (err) => {
-  logger.warn('Redis connection issue (falling back to database)', {
-    error: err.message
-  });
+  logger.warn('Redis error', { error: err.message });
 });
 
 redis.on('close', () => {
